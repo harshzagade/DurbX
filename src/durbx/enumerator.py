@@ -554,6 +554,32 @@ def build_basic_auth_header(raw_value: str | None) -> str | None:
     return f"Basic {credentials.decode('ascii')}"
 
 
+def parse_host_header(raw_value: str | None) -> str | None:
+    """Parse the ``--host-header HOST`` value.
+
+    Returns ``None`` when the flag was not given. The value is sent
+    verbatim as the ``Host`` header, so it must be a bare host with an
+    optional ``:port`` — an empty value, whitespace/control characters,
+    or ``/``, ``?``, ``#`` (which would make it a path, not a host)
+    fail fast with ``ValueError`` instead of producing a header the
+    server cannot parse.
+    """
+    if raw_value is None:
+        return None
+    value = raw_value.strip()
+    if not value:
+        raise ValueError("--host-header must not be empty")
+    if any(
+        char.isspace() or ord(char) < 0x20 or ord(char) == 0x7F for char in value
+    ):
+        raise ValueError(f"Invalid Host header value: {raw_value!r}")
+    if any(char in value for char in "/?#"):
+        raise ValueError(
+            f"Invalid Host header value: {raw_value!r} (must be a host, not a path)"
+        )
+    return value
+
+
 def parse_extensions(raw_value: str | None) -> list[str]:
     """Parse a comma-separated extension list into ``['.ext', ...]``.
 
@@ -1538,10 +1564,19 @@ async def enumerate_directories(
     # Custom -H headers take precedence over --user-agent (curl parity).
     request_headers = {"User-Agent": user_agent}
     request_headers.update(custom_headers or {})
+    # aiohttp overwrites an explicit Host header with the URL's host
+    # unless HOST is in skip_auto_headers — without this, --host-header
+    # (and -H 'Host: ...') would be silently ignored on the wire. Only
+    # skipped when a Host header is actually set, so default scans are
+    # untouched.
+    skip_auto_headers = (
+        {"HOST"} if any(name.lower() == "host" for name in request_headers) else None
+    )
     async with aiohttp.ClientSession(
         connector=connector,
         timeout=client_timeout,
         headers=request_headers,
+        skip_auto_headers=skip_auto_headers,
     ) as session:
         if detect_wildcards:
             fingerprint = await detect_wildcard(

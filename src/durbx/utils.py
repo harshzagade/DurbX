@@ -76,6 +76,7 @@ def print_help():
             ("-H, --header", "Custom HTTP header [dim](repeatable; overrides --user-agent)[/dim]"),
             ("--cookie", "Send a session cookie [dim](repeatable NAME=VALUE; one Cookie header; an explicit -H Cookie wins)[/dim]"),
             ("--basic-auth", "HTTP Basic auth [dim](USER:PASS; sets Authorization: Basic; an explicit -H Authorization wins)[/dim]"),
+            ("--host-header", "Override the Host header [dim](e.g. vhost.example.com; for vhost scanning; an explicit -H Host wins)[/dim]"),
             ("-m, --method", "HTTP request method [dim](GET/HEAD/POST; default: GET)[/dim]"),
         ],
         "FILTERS": [

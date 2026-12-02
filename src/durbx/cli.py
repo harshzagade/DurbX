@@ -29,6 +29,7 @@ from .enumerator import (
     parse_filter_lengths,
     parse_grep_pattern,
     parse_headers,
+    parse_host_header,
     parse_include_paths,
     parse_cookies,
     parse_match_lengths,
@@ -76,6 +77,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("-H", "--header", action="append", default=None, help="Custom HTTP header, e.g. -H 'Authorization: Bearer abc' (repeatable; overrides --user-agent)")
     parser.add_argument("--cookie", action="append", default=None, help="Send a session cookie, e.g. --cookie session=abc123 (repeatable; combined into one Cookie header; an explicit -H Cookie wins)")
     parser.add_argument("--basic-auth", help="HTTP Basic auth, e.g. --basic-auth user:pass (sets Authorization: Basic ...; an explicit -H Authorization wins)")
+    parser.add_argument("--host-header", help="Override the Host header sent with every request (e.g. vhost.example.com or vhost.example.com:8080; for vhost scanning behind shared IPs or load balancers; an explicit -H Host wins)")
     parser.add_argument("-m", "--method", default=DEFAULT_METHOD, help=f"HTTP method for requests (default: {DEFAULT_METHOD}; GET/HEAD/POST)")
     parser.add_argument("--follow-redirects", action="store_true", help="Follow 3xx redirects instead of reporting them (default: no)")
     parser.add_argument("--status", help="Show only these codes (e.g. 200,403 or ranges like 200-299)")
@@ -238,6 +240,14 @@ def main(argv: list[str] | None = None) -> int:
             name.lower() == "authorization" for name in custom_headers
         ):
             custom_headers["Authorization"] = auth_header
+        # --host-header sets the Host header, sent with every request
+        # like -H headers; an explicit -H Host wins, matching the
+        # -H-over---user-agent precedence rule.
+        host_header = parse_host_header(args.host_header)
+        if host_header is not None and not any(
+            name.lower() == "host" for name in custom_headers
+        ):
+            custom_headers["Host"] = host_header
     except (ValueError, FileNotFoundError) as exc:
         log.error(f"[bold red]✗[/bold red] {str(exc)}")
         return 2

@@ -48,10 +48,11 @@ def _make_aiohttp_stub() -> types.ModuleType:
 
         instances: list = []
 
-        def __init__(self, connector=None, timeout=None, headers=None) -> None:
+        def __init__(self, connector=None, timeout=None, headers=None, skip_auto_headers=None) -> None:
             self.connector = connector
             self.timeout = timeout
             self.headers = dict(headers or {})
+            self.skip_auto_headers = skip_auto_headers
             self.get_count = 0
             self.requests: list[tuple[str, str, dict]] = []
             type(self).instances.append(self)

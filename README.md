@@ -40,7 +40,7 @@ Real terminal captures from an actual run (local test server — no real target 
 - **Stealth controls** — `--delay` pauses each worker between requests for slower, quieter scans on rate-limited targets; `--rate-limit RPS` caps the global request rate across all workers via a shared token bucket, for targets with strict server-side limits; `--user-agent` overrides the default `DurbX/0.1` User-Agent header; `--random-agent` rotates the User-Agent per scan request from a built-in list of common browser agents (overrides `--user-agent`; an explicit `-H User-Agent` header still wins; the soft-404 probe keeps the session agent)
 - **HTTP method choice** — `-m/--method GET|HEAD|POST` swaps the request verb instead of hard-coding GET (HEAD is lighter on big targets; POST catches methods-only endpoints)
 - **Redirect following** — `--follow-redirects` follows 3xx responses instead of reporting the redirect itself, so results reflect the final status (the soft-404 probe follows the same policy so filtering stays consistent); without it, 3xx hits show the captured `Location` header as their destination instead of repeating the requested URL, and `--json` carries it as `redirect_target`
-- **Custom headers** — repeatable `-H/--header "Name: value"` sends custom HTTP headers (auth cookies, tokens) with every request; a custom `User-Agent` header overrides `--user-agent`. `--cookie NAME=VALUE` (repeatable) is the shorthand for session cookies: pairs combine into one `Cookie` header, so `--cookie session=abc123` beats hand-writing `-H 'Cookie: session=abc123'`; an explicit `-H Cookie` still wins when both are given. `--basic-auth USER:PASS` is the shorthand for HTTP Basic auth: it sets the `Authorization: Basic ...` header, so `--basic-auth user:pass` beats hand-writing `-H 'Authorization: Basic ...'`; an explicit `-H Authorization` still wins when both are given
+- **Custom headers** — repeatable `-H/--header "Name: value"` sends custom HTTP headers (auth cookies, tokens) with every request; a custom `User-Agent` header overrides `--user-agent`. `--cookie NAME=VALUE` (repeatable) is the shorthand for session cookies: pairs combine into one `Cookie` header, so `--cookie session=abc123` beats hand-writing `-H 'Cookie: session=abc123'`; an explicit `-H Cookie` still wins when both are given. `--basic-auth USER:PASS` is the shorthand for HTTP Basic auth: it sets the `Authorization: Basic ...` header, so `--basic-auth user:pass` beats hand-writing `-H 'Authorization: Basic ...'`; an explicit `-H Authorization` still wins when both are given. `--host-header HOST` overrides the `Host` header sent with every request (e.g. `--host-header vhost.example.com`, optional `:port`), for vhost scanning behind shared IPs or load balancers — the request still goes to the target URL's host, only the header changes; an explicit `-H Host` still wins when both are given
 - **Wildcard detection** — before the scan, two independent random nonexistent paths are probed; the soft-404 filter activates only when both agree on status + body size, so a one-off anycast fluke cannot hide real hits (responses matching the fingerprint are auto-filtered, with a count in the summary; `--no-wildcard` disables)
 - **Multi-target scans** — `--targets FILE` scans several base URLs from one file (one per line, `#` comments and blanks skipped, targets normalized and deduped); each target gets its own wildcard probe, and `-o` output groups hits under `# Target: <url>` section headers
 - **Body-size filtering** — `--filter-length N` (gobuster-style) hides responses whose body size equals N, for cutting through identical-size noise; comma-separated for several sizes, applies even under `--all`
@@ -167,6 +167,9 @@ durbx -u example.com -w words.txt --no-wildcard
 # Scan everything under /api/v1/ without editing the wordlist
 durbx -u example.com -w words.txt --base-path /api/v1
 
+# Scan a vhost behind a shared IP (request goes to the IP, Host header names the vhost)
+durbx -u http://192.0.2.10 -w words.txt --host-header app.example.com
+
 # Send custom headers (repeatable) — e.g. auth cookies or tokens
 durbx -u example.com -w words.txt -H "Authorization: Bearer abc" -H "X-Debug: 1"
 ```
@@ -229,6 +232,7 @@ CORE SETTINGS
   -H, --header            Custom HTTP header (repeatable; overrides --user-agent)
   --cookie                Send a session cookie (repeatable NAME=VALUE; one Cookie header; an explicit -H Cookie wins)
   --basic-auth            HTTP Basic auth (USER:PASS; sets Authorization: Basic; an explicit -H Authorization wins)
+  --host-header           Override the Host header (e.g. vhost.example.com; for vhost scanning; an explicit -H Host wins)
   -m, --method            HTTP request method (default: GET; GET/HEAD/POST)
 
 FILTERS

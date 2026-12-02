@@ -6,6 +6,17 @@ All notable changes to DurbX are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `--host-header HOST`: override the `Host` header sent with every
+  request (e.g. `--host-header vhost.example.com`, optional `:port`),
+  for vhost scanning behind shared IPs or load balancers — the request
+  still goes to the target URL's host, only the header changes, and the
+  soft-404 probe carries it too since it shares the session. Passed to
+  aiohttp with `skip_auto_headers={"HOST"}` so the override is actually
+  sent instead of being silently replaced by the URL's host; an
+  explicit `-H Host` still wins, matching the `-H`-over-convenience-flag
+  rule, and `-H Host` now gets the same treatment. `parse_host_header()`
+  fails fast with exit 2 on empty values, whitespace, or `/`/`?`/`#`.
+  11 new unit tests.
 - `--base-path PREFIX`: prepend a path prefix to every entry (e.g.
   `--base-path /api/v1` scans `admin` as `/api/v1/admin`) without
   editing the wordlist. Applied after `--include-path`/`--exclude-path`
