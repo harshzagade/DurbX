@@ -689,6 +689,41 @@ def filter_included_paths(
     return kept, skipped
 
 
+def parse_base_path(raw_value: str | None) -> str:
+    """Parse the ``--base-path PREFIX`` value into a clean prefix.
+
+    Returns ``""`` when the flag was not given. Strips surrounding
+    whitespace and slashes, so ``/api/v1/`` and ``api/v1`` mean the same
+    prefix. Raises ``ValueError`` for an empty value, for whitespace
+    inside the prefix, or for ``?``/``#`` (a prefix is a path, never a
+    query or fragment), so a typo fails fast with exit 2 instead of
+    producing nonsense request paths.
+    """
+    if raw_value is None:
+        return ""
+    value = raw_value.strip().strip("/")
+    if not value:
+        raise ValueError("--base-path must not be empty")
+    if any(char.isspace() for char in value):
+        raise ValueError("--base-path must not contain whitespace")
+    if "?" in value or "#" in value:
+        raise ValueError("--base-path must not contain '?' or '#'")
+    return value
+
+
+def apply_base_path(entries: list[str], base_path: str) -> list[str]:
+    """Prepend ``base_path`` to every entry (``admin`` -> ``api/v1/admin``).
+
+    An empty prefix is the identity, so callers can apply it
+    unconditionally. Applied after ``--include-path``/``--exclude-path``
+    (which match the entry as written) and before ``-x`` expansion, so
+    extension variants are prefixed too.
+    """
+    if not base_path:
+        return list(entries)
+    return [f"{base_path}/{entry}" for entry in entries]
+
+
 def parse_retry_after(raw_value: str | None) -> float | None:
     """Parse a ``Retry-After`` header value into seconds.
 
@@ -1007,6 +1042,7 @@ async def _probe_wildcard_once(
     allow_redirects: bool = False,
     proxy: str | None = None,
     retry_on: tuple[int, ...] = (429,),
+    base_path: str = "",
 ) -> WildcardFingerprint | None:
     """One soft-404 probe against a fresh random nonexistent path.
 
@@ -1016,8 +1052,14 @@ async def _probe_wildcard_once(
     (no wildcard behavior) or when the probe itself fails — fail open,
     never filter on a guess. Uses the same method and redirect policy as
     the scan so the fingerprint matches what the scan will actually see.
+    With ``--base-path`` the probe runs under the prefix, so the
+    fingerprint describes the scanned namespace, not the site root.
     """
-    probe_url = f"{base_url}/{wildcard_probe_path()}"
+    probe_url = (
+        f"{base_url}/{base_path}/{wildcard_probe_path()}"
+        if base_path
+        else f"{base_url}/{wildcard_probe_path()}"
+    )
     try:
         outcome = await fetch_with_retry(
             session,
@@ -1044,6 +1086,7 @@ async def detect_wildcard(
     allow_redirects: bool = False,
     proxy: str | None = None,
     retry_on: tuple[int, ...] = (429,),
+    base_path: str = "",
 ) -> WildcardFingerprint | None:
     """Probe two independent random nonexistent paths to fingerprint
     soft-404 behavior, and activate the filter only when both probes
@@ -1063,6 +1106,7 @@ async def detect_wildcard(
         allow_redirects=allow_redirects,
         proxy=proxy,
         retry_on=retry_on,
+        base_path=base_path,
     )
     if first is None:
         return None
@@ -1074,6 +1118,7 @@ async def detect_wildcard(
         allow_redirects=allow_redirects,
         proxy=proxy,
         retry_on=retry_on,
+        base_path=base_path,
     )
     if second is None or second != first:
         return None
@@ -1226,7 +1271,12 @@ async def enumerate_directories(
     retry_on: tuple[int, ...] | None = None,
     show_progress: bool = True,
     recurse_depth: int = 0,
+    base_path: str = "",
 ) -> ScanSummary:
+    # ``base_path`` only steers the wildcard probe (it must describe the
+    # scanned namespace): callers prefix the entries themselves with
+    # ``apply_base_path()`` before calling, so the checkpoint and the
+    # resume comparison both see prefixed entries (see cli.py).
     status_filter = status_filter or []
     exclude_filter = exclude_filter or []
     filter_lengths = filter_lengths or []
@@ -1502,6 +1552,7 @@ async def enumerate_directories(
                 allow_redirects=follow_redirects,
                 proxy=proxy,
                 retry_on=retry_on,
+                base_path=base_path,
             )
             if fingerprint is not None:
                 print(

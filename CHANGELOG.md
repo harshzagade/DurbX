@@ -6,6 +6,16 @@ All notable changes to DurbX are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `--base-path PREFIX`: prepend a path prefix to every entry (e.g.
+  `--base-path /api/v1` scans `admin` as `/api/v1/admin`) without
+  editing the wordlist. Applied after `--include-path`/`--exclude-path`
+  (which match the entry as written) and before `-x` expansion, so
+  extension variants are prefixed too; the soft-404 wildcard probe also
+  runs under the prefix, so the fingerprint describes the scanned
+  namespace. Resumed runs need the same `--base-path`, since checkpoints
+  store prefixed entries. `parse_base_path()` fails fast with exit 2 on
+  empty values, whitespace inside the prefix, or `?`/`#`. 16 new unit
+  tests.
 - `--include-path REGEX`: allowlist counterpart to `--exclude-path` — only
   wordlist entries matching the regex are scanned, for scoping a run to
   one subtree (e.g. `--include-path '^api/'`). `parse_include_paths()` /

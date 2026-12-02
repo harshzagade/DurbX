@@ -11,6 +11,7 @@ from .enumerator import (
     DEFAULT_THREADS,
     DEFAULT_TIMEOUT,
     DEFAULT_USER_AGENT,
+    apply_base_path,
     build_basic_auth_header,
     build_cookie_header,
     enumerate_directories,
@@ -22,6 +23,7 @@ from .enumerator import (
     load_targets,
     load_wordlist,
     normalize_target,
+    parse_base_path,
     parse_exclude_paths,
     parse_extensions,
     parse_filter_lengths,
@@ -85,6 +87,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--grep", metavar="PATTERN", help="Tag hits whose first 8 KB of body matches this regex (e.g. 'password|secret')")
     parser.add_argument("--exclude-path", action="append", default=None, help="Skip wordlist entries matching this regex (repeatable; matched before -x expansion, e.g. ^assets/)")
     parser.add_argument("--include-path", action="append", default=None, help="Scan only wordlist entries matching this regex (repeatable; allowlist counterpart to --exclude-path, matched before -x expansion, e.g. ^api/)")
+    parser.add_argument("--base-path", help="Prepend a path prefix to every entry (e.g. --base-path /api/v1 scans admin as /api/v1/admin; applied after --include-path/--exclude-path, before -x expansion)")
     parser.add_argument("--recurse", metavar="DEPTH", help="Recurse into discovered directories: replay the wordlist under each confirmed directory (trailing-slash hit, 301, or directory listing), up to DEPTH levels deep (e.g. 1; 0 disables)")
     parser.add_argument("-a", "--all", action="store_true", help="Show all status codes (except 404)")
     parser.add_argument("--no-wildcard", action="store_true", help="Disable soft-404 wildcard detection")
@@ -189,6 +192,15 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError(
                 f"No wordlist entries remain after {used_filters} filtering."
             )
+        # --base-path prefixes every entry after the include/exclude
+        # filters (which match the entry as written) and before -x
+        # expansion, so extension variants are prefixed too. Applied
+        # here — before the --resume comparison below — so a resumed run
+        # compares prefixed entries against the checkpoint's prefixed
+        # entries, and the wildcard probe (via enumerate_directories)
+        # runs under the same prefix.
+        base_path = parse_base_path(args.base_path)
+        entries = apply_base_path(entries, base_path)
         status_filter = parse_status_codes(args.status)
         exclude_filter = parse_status_codes(args.exclude)
         filter_lengths = parse_filter_lengths(args.filter_length)
@@ -329,6 +341,7 @@ def main(argv: list[str] | None = None) -> int:
                         retry_on=retry_on,
                         show_progress=not args.no_progress,
                         recurse_depth=recurse_depth,
+                        base_path=base_path,
                     )
                 )
             )
