@@ -53,6 +53,7 @@ Real terminal captures from an actual run (local test server — no real target 
 - **Base path** — `--base-path PREFIX` prepends a path prefix to every entry (e.g. `--base-path /api/v1` scans `admin` as `/api/v1/admin`) without editing the wordlist; applied after `--include-path`/`--exclude-path` (which match the entry as written) and before `-x` expansion, so extension variants are prefixed too; the soft-404 wildcard probe also runs under the prefix, so the fingerprint describes the scanned namespace; resumed runs need the same `--base-path`, since checkpoints store prefixed entries; empty values, whitespace inside, or `?`/`#` fail fast
 - **Recursive enumeration** — `--recurse DEPTH` replays the wordlist under each discovered directory, up to DEPTH levels deep, so nested paths are found in one run (e.g. `admin/` 200 → `admin/secret.html` is probed too); a hit counts as a directory when it is a trailing-slash path, a 301/302/307/308 (to a trailing-slash target, same-origin only), or a 200 directory listing — a 403 on a slash path is not confirmed and never recurses; already-scanned entries are never re-queued, and the final summary reports how many directories were recursed into; incompatible with `--checkpoint`/`--resume`, which fail fast with exit 2
 - **Stdin path input** — `--stdin` (or `-w -`) reads candidate paths from stdin instead of a wordlist file, so DurbX pipes cleanly from other recon tools (`other-tool | durbx -u example.com --stdin`); same normalization as wordlist files (blanks, `#` comments, duplicates dropped)
+- **Multiple wordlists** — `-w` is repeatable: `-w words1.txt -w words2.txt` loads both files in order and merges them with first-occurrence-wins deduplication, so split wordlists combine without a manual `cat`. A comma-separated value in one flag (`-w words1.txt,words2.txt`) is equivalent. `"-"` (stdin) may still appear as a wordlist value but only alone — mixing it with real file paths fails fast at startup
 - **JSON report** — `--json report.json` writes a machine-readable final report (every hit plus an aggregate `stats` block: completed/total, hit count, wildcard-filtered count, duration) for CI and recon pipelines
 - **CSV report** — `--csv report.csv` writes the same hits as one row per hit (target, path, URL, status, reason, size, attempts, directory listing, redirect target, duplicate count, page title, latency) for spreadsheet pipelines; fields with commas, quotes, or newlines are quoted so they round-trip exactly
 - **JSON Lines report** — `--jsonl report.jsonl` writes one JSON object per hit (exactly the same per-hit fields as `--json`) for streaming pipelines; no `stats` block, since JSONL is a per-hit format
@@ -225,7 +226,7 @@ USAGE
 CORE SETTINGS
   -u, --url               Target URL (e.g. https://example.com)
   --targets               Target list file (one URL per line; use instead of -u)
-  -w, --wordlist          Path to wordlist file (use - for stdin)
+  -w, --wordlist          Path to wordlist file (repeatable or comma-separated; merged, deduped; use - for stdin)
   --stdin                 Read candidate paths from stdin (instead of -w)
   -x, --extensions        Append extensions to each word (e.g. php,html)
   -t, --threads           Concurrent threads (default: 50)

@@ -6,6 +6,13 @@ All notable changes to DurbX are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `-w/--wordlist` now accepts multiple files: repeat the flag (`-w words1.txt -w words2.txt`)
+  or give a comma-separated list in one value (`-w words1.txt,words2.txt`); all files are
+  loaded in order and merged with first-occurrence-wins deduplication across files, so split
+  wordlists combine without a manual `cat`. `parse_wordlist_args()` in `enumerator.py`
+  flattens and validates the values; `"-"` (stdin) may still appear but only alone — mixing
+  it with real files fails fast at startup. The banner label shows all file names joined
+  by `", "` for multi-file runs. 25 new unit tests.
 - `--max-backoff SECONDS`: cap the retry backoff sleep (default 60s, the
   previous hardcoded clamp), so a long `Retry-After` value or a deep
   retry chain cannot stall a scan. `parse_max_backoff()` fails fast with

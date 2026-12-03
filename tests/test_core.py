@@ -45,7 +45,7 @@ def test_cli_uses_url_and_wordlist_flags() -> None:
     parser = build_parser()
     args = parser.parse_args(["-u", "example.com", "-w", "custom.txt"])
     assert args.url == "example.com"
-    assert args.wordlist == "custom.txt"
+    assert args.wordlist == ["custom.txt"]
 
 
 def test_parse_status_codes_parses_comma_list() -> None:

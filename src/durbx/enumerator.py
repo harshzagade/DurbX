@@ -200,10 +200,46 @@ def load_stdin_entries() -> list[str]:
     return parse_wordlist_lines(sys.stdin.read().splitlines())
 
 
-def load_wordlist(path: str) -> list[str]:
-    if path == "-":
-        return load_stdin_entries()
-    sources = [Path(path).expanduser().resolve()]
+def parse_wordlist_args(values: list[str] | None) -> list[str]:
+    """Flatten repeated ``-w`` values into a single list of paths.
+
+    Each value may contain comma-separated paths (``-w a.txt,b.txt``);
+    this splits and strips them and drops empty pieces from trailing
+    commas. ``"-"`` (stdin) may only appear alone — mixing it with real
+    file paths would mean reading stdin and files in the same run, which
+    has no defined order and surprises the user.
+    """
+    if not values:
+        return []
+    paths: list[str] = []
+    for value in values:
+        for piece in value.split(","):
+            piece = piece.strip()
+            if piece:
+                paths.append(piece)
+    if "-" in paths and len(paths) > 1:
+        raise ValueError(
+            "Cannot combine - (stdin) with wordlist files; use - alone or omit it"
+        )
+    return paths
+
+
+def load_wordlist(path: str | list[str]) -> list[str]:
+    """Load and merge one or more wordlists into a single entry list.
+
+    Accepts either a single path string (today's behaviour, including
+    ``"-"`` for stdin) or a list of paths. When given a list, each file
+    is loaded in order and merged with first-occurrence-wins deduplication
+    across files; ``parse_wordlist_lines`` handles per-file deduplication,
+    and the cross-file ``seen`` loop here covers the rest — no second
+    dedupe pass is needed.
+    """
+    if isinstance(path, str):
+        if path == "-":
+            return load_stdin_entries()
+        sources = [Path(path).expanduser().resolve()]
+    else:
+        sources = [Path(p).expanduser().resolve() for p in path]
     entries: list[str] = []
     seen: set[str] = set()
     for source in sources:

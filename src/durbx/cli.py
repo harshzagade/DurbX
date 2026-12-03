@@ -40,6 +40,7 @@ from .enumerator import (
     parse_rate_limit,
     parse_recurse_depth,
     parse_status_codes,
+    parse_wordlist_args,
 )
 from .formatter import (
     _aggregate_tech_headers,
@@ -64,7 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("-u", "--url", help="Target URL (use --targets for many)")
     parser.add_argument("--targets", help="File with target URLs, one per line (use instead of -u)")
-    parser.add_argument("-w", "--wordlist", help="Wordlist file to use (use - for stdin)")
+    parser.add_argument("-w", "--wordlist", action="append", default=None, help="Wordlist file to use (repeatable or comma-separated for multiple files, merged and deduped; use - for stdin)")
     parser.add_argument("--stdin", action="store_true", help="Read candidate paths from stdin instead of a wordlist file")
     parser.add_argument("-x", "--extensions", help="Append file extensions to each word (e.g. php,html)")
     parser.add_argument("-t", "--threads", type=int, default=DEFAULT_THREADS, help=f"Threads (default: {DEFAULT_THREADS})")
@@ -152,12 +153,16 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("A target is required: use -u/--url or --targets FILE")
         if not base_urls and not args.resume:
             raise ValueError("The targets file contained no valid targets")
-        if args.stdin and args.wordlist and args.wordlist != "-":
+        if args.stdin and args.wordlist:
             raise ValueError("Use either --stdin or -w/--wordlist, not both")
-        if args.stdin or args.wordlist == "-":
+        if args.stdin:
             entries = load_stdin_entries()
         elif args.wordlist:
-            entries = load_wordlist(args.wordlist)
+            wordlist_paths = parse_wordlist_args(args.wordlist)
+            if wordlist_paths == ["-"]:
+                entries = load_stdin_entries()
+            else:
+                entries = load_wordlist(wordlist_paths)
         else:
             raise ValueError("A wordlist is required: use -w/--wordlist FILE, -w -, or --stdin")
         if not entries:
@@ -297,7 +302,15 @@ def main(argv: list[str] | None = None) -> int:
         if not args.quiet:
             console.print(f"[dim]Resuming from checkpoint: {len(done)} of {len(expanded)} entries already done.[/dim]")
 
-    wordlist_label = "stdin" if (args.stdin or args.wordlist == "-") else args.wordlist
+    if args.stdin:
+        wordlist_label = "stdin"
+    elif args.wordlist:
+        wordlist_paths = parse_wordlist_args(args.wordlist)
+        wordlist_label = (
+            "stdin" if wordlist_paths == ["-"] else ", ".join(wordlist_paths)
+        )
+    else:
+        wordlist_label = ""
     if not args.quiet:
         console.print(LOGO)
         console.print()

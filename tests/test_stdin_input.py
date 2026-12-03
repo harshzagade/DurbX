@@ -71,4 +71,4 @@ def test_stdin_cli_flag_parsing() -> None:
     assert args.wordlist is None
     args = parser.parse_args(["-u", "example.com", "-w", "w.txt"])
     assert args.stdin is False
-    assert args.wordlist == "w.txt"
+    assert args.wordlist == ["w.txt"]
