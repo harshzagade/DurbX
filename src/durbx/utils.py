@@ -94,6 +94,7 @@ def print_help():
             ("--timeout", "Request timeout in seconds [dim](default: 3.0)[/dim]"),
             ("--retries", "Retry retryable statuses with backoff [dim](default: 3; 0 disables)[/dim]"),
             ("--retry-on", "Statuses to retry like 429 [dim](e.g. 500,502,503; default: 429 only)[/dim]"),
+            ("--max-backoff", "Cap the retry backoff sleep [dim](seconds; default: 60; a long Retry-After cannot stall the scan)[/dim]"),
             ("--no-wildcard", "Disable soft-404 wildcard detection"),
             ("--follow-redirects", "Follow 3xx redirects [dim](default: report them)[/dim]"),
             ("--recurse", "Replay the wordlist under discovered directories [dim](DEPTH levels; a hit counts as a directory when it is a trailing-slash path, a 301, or a directory listing)[/dim]"),

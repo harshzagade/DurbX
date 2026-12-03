@@ -6,6 +6,13 @@ All notable changes to DurbX are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `--max-backoff SECONDS`: cap the retry backoff sleep (default 60s, the
+  previous hardcoded clamp), so a long `Retry-After` value or a deep
+  retry chain cannot stall a scan. `parse_max_backoff()` fails fast with
+  exit 2 on non-positive, non-numeric, or non-finite values; the cap is
+  threaded through `parse_retry_after()`, `retry_delay()`,
+  `fetch_with_retry()`, the soft-404 wildcard probe, and
+  `enumerate_directories()`. 9 new unit tests.
 - `--host-header HOST`: override the `Host` header sent with every
   request (e.g. `--host-header vhost.example.com`, optional `:port`),
   for vhost scanning behind shared IPs or load balancers — the request

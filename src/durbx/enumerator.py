@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import secrets
@@ -750,15 +751,34 @@ def apply_base_path(entries: list[str], base_path: str) -> list[str]:
     return [f"{base_path}/{entry}" for entry in entries]
 
 
-def parse_retry_after(raw_value: str | None) -> float | None:
+def parse_max_backoff(raw_value: str | float | None) -> float:
+    """Parse the ``--max-backoff SECONDS`` value into a cap in seconds.
+
+    ``None`` means the flag was not given and keeps today's 60-second
+    default. A non-positive, non-numeric, or non-finite value can never
+    cap a sleep, so it fails fast instead of silently meaning "uncapped".
+    """
+    if raw_value is None:
+        return MAX_RETRY_AFTER_SECONDS
+    try:
+        value = float(raw_value)
+    except (TypeError, ValueError):
+        raise ValueError("--max-backoff must be a number")
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError("--max-backoff must be > 0")
+    return value
+
+
+def parse_retry_after(
+    raw_value: str | None, max_backoff: float = MAX_RETRY_AFTER_SECONDS
+) -> float | None:
     """Parse a ``Retry-After`` header value into seconds.
 
     Both forms from RFC 9110 are honored: delta-seconds, and an HTTP-date
     (converted to "seconds from now"; a date already in the past means
-    retry immediately, 0.0). The result is clamped to
-    ``MAX_RETRY_AFTER_SECONDS`` so a hostile or misconfigured server
-    cannot stall the scan. Returns ``None`` when the header is absent,
-    empty, negative, or unparseable.
+    retry immediately, 0.0). The result is clamped to ``max_backoff`` so
+    a hostile or misconfigured server cannot stall the scan. Returns
+    ``None`` when the header is absent, empty, negative, or unparseable.
     """
     if raw_value is None:
         return None
@@ -772,7 +792,7 @@ def parse_retry_after(raw_value: str | None) -> float | None:
     if seconds is not None:
         if seconds < 0:
             return None
-        return min(seconds, MAX_RETRY_AFTER_SECONDS)
+        return min(seconds, max_backoff)
     try:
         retry_at = parsedate_to_datetime(value_text)
     except (TypeError, ValueError, OverflowError):
@@ -785,18 +805,24 @@ def parse_retry_after(raw_value: str | None) -> float | None:
     delta = (retry_at - datetime.now(timezone.utc)).total_seconds()
     if delta <= 0:
         return 0.0
-    return min(delta, MAX_RETRY_AFTER_SECONDS)
+    return min(delta, max_backoff)
 
 
-def retry_delay(attempt: int, retry_after: float | None = None) -> float:
+def retry_delay(
+    attempt: int,
+    retry_after: float | None = None,
+    max_backoff: float = MAX_RETRY_AFTER_SECONDS,
+) -> float:
     """Seconds to wait before retry number ``attempt`` (0-based).
 
     Defaults to exponential backoff (1s, 2s, 4s, ...); a parsed
-    ``Retry-After`` value overrides the computed delay.
+    ``Retry-After`` value overrides the computed delay. Either way the
+    result is capped at ``max_backoff``, so a long server-suggested wait
+    or a deep retry chain cannot stall the scan.
     """
     if retry_after is not None:
-        return retry_after
-    return RETRY_BACKOFF_BASE * (2 ** max(0, attempt))
+        return min(retry_after, max_backoff)
+    return min(RETRY_BACKOFF_BASE * (2 ** max(0, attempt)), max_backoff)
 
 
 def parse_rate_limit(raw_value: float | None) -> float | None:
@@ -906,6 +932,7 @@ async def fetch_with_retry(
     headers: dict[str, str] | None = None,
     retry_on: tuple[int, ...] = (429,),
     grep_pattern: re.Pattern[str] | None = None,
+    max_backoff: float = MAX_RETRY_AFTER_SECONDS,
 ) -> FetchOutcome:
     """Request ``url`` with ``method``, backing off and retrying on retryable statuses.
 
@@ -979,7 +1006,13 @@ async def fetch_with_retry(
                     page_title=page_title,
                     grep_match=grep_match,
                 )
-            delay = retry_delay(attempt, parse_retry_after(response.headers.get("Retry-After")))
+            delay = retry_delay(
+                attempt,
+                parse_retry_after(
+                    response.headers.get("Retry-After"), max_backoff
+                ),
+                max_backoff,
+            )
             await asyncio.sleep(delay)
             attempt += 1
 
@@ -1069,6 +1102,7 @@ async def _probe_wildcard_once(
     proxy: str | None = None,
     retry_on: tuple[int, ...] = (429,),
     base_path: str = "",
+    max_backoff: float = MAX_RETRY_AFTER_SECONDS,
 ) -> WildcardFingerprint | None:
     """One soft-404 probe against a fresh random nonexistent path.
 
@@ -1095,6 +1129,7 @@ async def _probe_wildcard_once(
             allow_redirects=allow_redirects,
             proxy=proxy,
             retry_on=retry_on,
+            max_backoff=max_backoff,
         )
     except (aiohttp.ClientError, asyncio.TimeoutError):
         return None
@@ -1113,6 +1148,7 @@ async def detect_wildcard(
     proxy: str | None = None,
     retry_on: tuple[int, ...] = (429,),
     base_path: str = "",
+    max_backoff: float = MAX_RETRY_AFTER_SECONDS,
 ) -> WildcardFingerprint | None:
     """Probe two independent random nonexistent paths to fingerprint
     soft-404 behavior, and activate the filter only when both probes
@@ -1133,6 +1169,7 @@ async def detect_wildcard(
         proxy=proxy,
         retry_on=retry_on,
         base_path=base_path,
+        max_backoff=max_backoff,
     )
     if first is None:
         return None
@@ -1145,6 +1182,7 @@ async def detect_wildcard(
         proxy=proxy,
         retry_on=retry_on,
         base_path=base_path,
+        max_backoff=max_backoff,
     )
     if second is None or second != first:
         return None
@@ -1298,6 +1336,7 @@ async def enumerate_directories(
     show_progress: bool = True,
     recurse_depth: int = 0,
     base_path: str = "",
+    max_backoff: float = MAX_RETRY_AFTER_SECONDS,
 ) -> ScanSummary:
     # ``base_path`` only steers the wildcard probe (it must describe the
     # scanned namespace): callers prefix the entries themselves with
@@ -1431,6 +1470,7 @@ async def enumerate_directories(
                 headers=request_headers,
                 retry_on=retry_on,
                 grep_pattern=grep_pattern,
+                max_backoff=max_backoff,
             )
         except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
             detail = str(exc).strip()
@@ -1588,6 +1628,7 @@ async def enumerate_directories(
                 proxy=proxy,
                 retry_on=retry_on,
                 base_path=base_path,
+                max_backoff=max_backoff,
             )
             if fingerprint is not None:
                 print(

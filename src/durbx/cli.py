@@ -33,6 +33,7 @@ from .enumerator import (
     parse_include_paths,
     parse_cookies,
     parse_match_lengths,
+    parse_max_backoff,
     parse_max_size,
     parse_method,
     parse_min_size,
@@ -70,6 +71,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT, help=f"HTTP timeout in seconds (default: {DEFAULT_TIMEOUT})")
     parser.add_argument("--retries", type=int, default=DEFAULT_MAX_RETRIES, help=f"Retries on retryable statuses with backoff (default: {DEFAULT_MAX_RETRIES}; 0 disables)")
     parser.add_argument("--retry-on", help="Status codes to retry with the same backoff/Retry-After handling as 429 (e.g. 500,502,503 or ranges like 500-599; default: 429 only)")
+    parser.add_argument("--max-backoff", help="Cap the retry backoff sleep in seconds (e.g. 5; default: 60, so a long Retry-After cannot stall the scan)")
     parser.add_argument("--delay", type=float, default=DEFAULT_DELAY, help=f"Pause in seconds between requests per worker (default: {DEFAULT_DELAY}; for stealthy/rate-limited targets)")
     parser.add_argument("--rate-limit", type=float, default=None, help="Global requests-per-second cap shared across workers (e.g. 10; complements --delay)")
     parser.add_argument("--user-agent", default=DEFAULT_USER_AGENT, help=f"Custom User-Agent header (default: {DEFAULT_USER_AGENT})")
@@ -218,6 +220,7 @@ def main(argv: list[str] | None = None) -> int:
         rate_limit = parse_rate_limit(args.rate_limit)
         recurse_depth = parse_recurse_depth(args.recurse)
         retry_on = tuple(parse_status_codes(args.retry_on)) or (429,)
+        max_backoff = parse_max_backoff(args.max_backoff)
         fail_on = set(parse_status_codes(args.fail_on))
         user_agent = args.user_agent
         if not user_agent or not user_agent.strip():
@@ -352,6 +355,7 @@ def main(argv: list[str] | None = None) -> int:
                         show_progress=not args.no_progress,
                         recurse_depth=recurse_depth,
                         base_path=base_path,
+                        max_backoff=max_backoff,
                     )
                 )
             )
