@@ -52,6 +52,7 @@ from .formatter import (
     render_jsonl_report,
     render_latency_summary,
     render_plain_results,
+    save_bodies,
     sort_hits_by_path,
 )
 from .utils import LOGO, set_no_color, setup_logging, console, print_help
@@ -102,6 +103,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--json", metavar="FILE", help="Save a machine-readable JSON report (hits + stats) to a file")
     parser.add_argument("--jsonl", metavar="FILE", help="Save a JSON Lines report (one JSON object per hit) to a file")
     parser.add_argument("--csv", metavar="FILE", help="Save a CSV report (one row per hit) to a file")
+    parser.add_argument("--save-bodies", metavar="DIR", help="Save the first 8 KB of each hit's body to files under this directory (mirrored by path, for offline review)")
     parser.add_argument("--sort", action="store_true", help="Sort hits by path in -o/--json/--jsonl/--csv output instead of completion order (per target)")
     parser.add_argument("--fail-on", help="Exit non-zero when a hit matches these status codes (e.g. 200 or 200,403; ranges like 500-599), so CI pipelines can gate on findings")
     parser.add_argument("--checkpoint", metavar="FILE", help="Write resume checkpoints during the scan (single-target runs)")
@@ -478,6 +480,18 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         if not args.quiet:
             console.print(f"[dim]Saved JSONL report to {args.jsonl}[/dim]")
+
+    if args.save_bodies:
+        # Saved after the other durable outputs (and after --sort), so
+        # the bodies land in the same order the reports were written in.
+        # Runs before the --fail-on gate below, like every other output.
+        try:
+            saved = save_bodies(hits, args.save_bodies)
+        except OSError as exc:
+            log.error(f"[bold red]✗[/bold red] Could not save bodies: {exc}")
+            return 2
+        if not args.quiet:
+            console.print(f"[dim]Saved {saved} body snippet(s) to {args.save_bodies}[/dim]")
 
     if not args.quiet:
         total_hits = sum(summary.hits for summary in summaries)

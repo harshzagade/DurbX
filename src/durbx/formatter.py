@@ -3,6 +3,8 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
+from pathlib import Path
 
 from colorama import Fore, Style, init
 
@@ -223,6 +225,74 @@ def sort_hits_by_path(hits: list[ScanResult]) -> list[ScanResult]:
     per target: multi-target runs keep their per-target groups.
     """
     return sorted(hits, key=lambda hit: (hit.path.lower(), hit.path))
+
+
+def body_filename(path: str) -> str:
+    """Map a hit's URL path to a sanitized relative file path for --save-bodies.
+
+    ``/admin/login.php`` -> ``admin/login.php`` (subdirectories mirrored),
+    a trailing-slash path -> ``index.html`` inside that directory, and the
+    root ``/`` -> ``index.html``. ``..`` pops the previous segment and ``.``
+    is dropped, so a crafted path can never escape the save directory;
+    every remaining segment is scrubbed to ``[A-Za-z0-9._-]`` and capped
+    at 100 characters.
+    """
+    segments: list[str] = []
+    for raw in path.split("/"):
+        if raw in ("", "."):
+            continue
+        if raw == "..":
+            if segments:
+                segments.pop()
+            continue
+        segments.append(re.sub(r"[^A-Za-z0-9._-]", "_", raw)[:100])
+    if not segments or path.endswith("/"):
+        segments.append("index.html")
+    return "/".join(segments)
+
+
+def save_bodies(results: list[ScanResult], directory: str) -> int:
+    """Save each hit's first-8KB body snippet under ``directory`` (--save-bodies).
+
+    One file per hit, named by :func:`body_filename` so the saved tree
+    mirrors the scanned paths. Hits without a snippet (non-200s, HEAD
+    responses, empty bodies) are skipped silently. Duplicate-body rows
+    never reach this function at all — the enumerator only reports the
+    representative row (see ``enumerate_directories``) — so each distinct
+    body is written once. Two hits mapping to the same filename (e.g. the
+    same path on two targets in a multi-target run) get ``__2``, ``__3``
+    suffixes before the extension.
+    Returns the number of files written. Raises ``OSError`` when the
+    directory cannot be created or a file cannot be written, so the
+    caller can fail fast like the other durable outputs.
+    """
+    base_dir = Path(directory)
+    base_dir.mkdir(parents=True, exist_ok=True)
+    used: set[str] = set()
+    written = 0
+    for result in results:
+        if result.body_snippet is None:
+            continue
+        rel_path = body_filename(result.path)
+        if rel_path in used:
+            # Collision: same mapped filename twice. Suffix before the
+            # extension (or at the end when there is none) until free.
+            candidate_path = Path(rel_path)
+            counter = 2
+            while True:
+                candidate = candidate_path.with_name(
+                    f"{candidate_path.stem}__{counter}{candidate_path.suffix}"
+                )
+                rel_path = candidate.as_posix()
+                if rel_path not in used:
+                    break
+                counter += 1
+        used.add(rel_path)
+        full_path = base_dir / rel_path
+        full_path.parent.mkdir(parents=True, exist_ok=True)
+        full_path.write_text(result.body_snippet, encoding="utf-8", errors="ignore")
+        written += 1
+    return written
 
 
 def _hit_to_dict(target: str, hit: ScanResult) -> dict:

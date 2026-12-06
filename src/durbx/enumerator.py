@@ -81,6 +81,11 @@ class ScanResult:
     # 200 body; grep_pattern carries the pattern string for display.
     grep_match: bool = False
     grep_pattern: str | None = None
+    # The first 8 KB of this hit's 200 body, decoded as text (None when
+    # the body was never read — non-200s, HEAD responses, empty bodies).
+    # This is the same window the hash/title/grep checks read, so
+    # --save-bodies writes it out without a second fetch.
+    body_snippet: str | None = None
 
 
 @dataclass(frozen=True)
@@ -138,6 +143,9 @@ class FetchOutcome:
     # True when the --grep pattern matched the first 8 KB of a 200 body
     # (False when no pattern was given, or the body was never read).
     grep_match: bool = False
+    # The first 8 KB of a 200 body, decoded as text (None when the body
+    # was never read). Carried onto ScanResult for --save-bodies.
+    body_snippet: str | None = None
 
 
 def hash_body_snippet(snippet: str) -> str | None:
@@ -1009,6 +1017,7 @@ async def fetch_with_retry(
                 body_hash = None
                 page_title = None
                 grep_match = False
+                body_snippet = None
                 if inspect_body and status == 200:
                     # One read serves all body-derived checks; the title
                     # comes from the same first-8KB window, so no second
@@ -1022,6 +1031,11 @@ async def fetch_with_retry(
                     # here and the display decision stays elsewhere.
                     if grep_pattern is not None:
                         grep_match = grep_pattern.search(snippet) is not None
+                    # The snippet itself is kept too, so --save-bodies
+                    # can write the hit's body out without re-fetching.
+                    # An empty body carries no snippet (same rule as
+                    # the hash: empty snippets hash to nothing).
+                    body_snippet = snippet if snippet else None
                 # The Location header is the redirect's real destination:
                 # without it, a 3xx hit's "-> url" suffix just repeats the
                 # URL that was requested. Only 3xx responses carry one;
@@ -1041,6 +1055,7 @@ async def fetch_with_retry(
                     powered_by=response.headers.get("X-Powered-By") or None,
                     page_title=page_title,
                     grep_match=grep_match,
+                    body_snippet=body_snippet,
                 )
             delay = retry_delay(
                 attempt,
@@ -1537,6 +1552,7 @@ async def enumerate_directories(
                 page_title=outcome.page_title,
                 grep_match=outcome.grep_match,
                 grep_pattern=grep_pattern.pattern if outcome.grep_match else None,
+                body_snippet=outcome.body_snippet,
             )
             seen_server = outcome.server
             seen_powered_by = outcome.powered_by

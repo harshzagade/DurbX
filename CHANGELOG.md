@@ -6,6 +6,16 @@ All notable changes to DurbX are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `--save-bodies DIR`: save the first 8 KB of each displayed hit's body to a
+  file mirrored by its path under DIR (e.g. `/admin/login.php` ->
+  `DIR/admin/login.php`, a trailing-slash path -> `index.html` inside it),
+  for offline review after the scan. The snippet is the same decoded 8 KB
+  window the hash/title/grep checks already read, carried on `FetchOutcome`
+  / `ScanResult` as `body_snippet`, so no second fetch is needed;
+  `body_filename()` / `save_bodies()` in `formatter.py` handle the
+  path mapping (traversal-safe, collisions get `__2`/`__3` suffixes) and
+  the writing (unwritable directory fails fast with exit 2, like the
+  other durable outputs). 10 new unit tests.
 - `-w/--wordlist` now accepts multiple files: repeat the flag (`-w words1.txt -w words2.txt`)
   or give a comma-separated list in one value (`-w words1.txt,words2.txt`); all files are
   loaded in order and merged with first-occurrence-wins deduplication across files, so split
