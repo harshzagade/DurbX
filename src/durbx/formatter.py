@@ -254,6 +254,28 @@ def body_filename(path: str) -> str:
     return "/".join(segments)
 
 
+def _unique_save_path(rel_path: str, used: set[str]) -> str:
+    """Reserve a relative filename, adding a suffix on collision.
+
+    The suffix goes before the final extension, preserving the existing
+    body filename convention and putting header collision suffixes
+    immediately before ``.headers``.
+    """
+    if rel_path in used:
+        candidate_path = Path(rel_path)
+        counter = 2
+        while True:
+            candidate = candidate_path.with_name(
+                f"{candidate_path.stem}__{counter}{candidate_path.suffix}"
+            )
+            rel_path = candidate.as_posix()
+            if rel_path not in used:
+                break
+            counter += 1
+    used.add(rel_path)
+    return rel_path
+
+
 def save_bodies(results: list[ScanResult], directory: str) -> int:
     """Save each hit's first-8KB body snippet under ``directory`` (--save-bodies).
 
@@ -276,24 +298,63 @@ def save_bodies(results: list[ScanResult], directory: str) -> int:
     for result in results:
         if result.body_snippet is None:
             continue
-        rel_path = body_filename(result.path)
-        if rel_path in used:
-            # Collision: same mapped filename twice. Suffix before the
-            # extension (or at the end when there is none) until free.
-            candidate_path = Path(rel_path)
-            counter = 2
-            while True:
-                candidate = candidate_path.with_name(
-                    f"{candidate_path.stem}__{counter}{candidate_path.suffix}"
-                )
-                rel_path = candidate.as_posix()
-                if rel_path not in used:
-                    break
-                counter += 1
-        used.add(rel_path)
+        rel_path = _unique_save_path(body_filename(result.path), used)
         full_path = base_dir / rel_path
         full_path.parent.mkdir(parents=True, exist_ok=True)
         full_path.write_text(result.body_snippet, encoding="utf-8", errors="ignore")
+        written += 1
+    return written
+
+
+def save_headers(results: list[ScanResult], directory: str) -> int:
+    """Save displayed hits' response headers under ``directory``.
+
+    Each file uses :func:`body_filename` with a ``.headers`` suffix,
+    mirroring the scanned paths, so it sits next to its saved body.
+    Every displayed response with headers is saved, including redirects
+    and other non-200 responses that carry no body snippet. Results
+    with no captured headers (None) are skipped silently.
+
+    Headers are written in dict iteration order as one ``Name: value``
+    line per entry, ending with a newline. Repeated header names have
+    already been collapsed to a single value by ``dict()`` in
+    ``fetch_with_retry()``; duplicate values are not preserved.
+
+    Filename collisions get ``__2``, ``__3`` suffixes immediately
+    before ``.headers``. Body filenames from this scan are reserved
+    first so a header file cannot overwrite an unrelated saved body
+    whose path already ends in ``.headers``.
+    Returns the number of files written. Raises ``OSError`` when the
+    directory cannot be created or a file cannot be written, so the
+    caller can fail fast like the other durable outputs.
+    """
+    base_dir = Path(directory)
+    base_dir.mkdir(parents=True, exist_ok=True)
+
+    # Replay the body filename allocation in the same order as
+    # save_bodies(). A scanned path can itself end in ".headers",
+    # so reserve its body filename before writing any header files.
+    used: set[str] = set()
+    for result in results:
+        if result.body_snippet is not None:
+            _unique_save_path(body_filename(result.path), used)
+
+    written = 0
+    for result in results:
+        if result.headers is None:
+            continue
+        rel_path = _unique_save_path(
+            body_filename(result.path) + ".headers", used
+        )
+        full_path = base_dir / rel_path
+        full_path.parent.mkdir(parents=True, exist_ok=True)
+        content = "\n".join(
+            f"{name}: {value}"
+            for name, value in result.headers.items()
+        ) + "\n"
+        full_path.write_text(
+            content, encoding="utf-8", errors="backslashreplace"
+        )
         written += 1
     return written
 

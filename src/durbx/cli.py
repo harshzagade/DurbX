@@ -53,6 +53,7 @@ from .formatter import (
     render_latency_summary,
     render_plain_results,
     save_bodies,
+    save_headers,
     sort_hits_by_path,
 )
 from .utils import LOGO, set_no_color, setup_logging, console, print_help
@@ -105,6 +106,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--csv", metavar="FILE", help="Save a CSV report (one row per hit) to a file")
     parser.add_argument("--save-bodies", metavar="DIR", help="Save the first 8 KB of each hit's body to files under this directory (mirrored by path, for offline review)")
     parser.add_argument("--show-errors", action="store_true", help="Show failed requests (timeouts, connection errors) with their error detail, counted separately from hits")
+    parser.add_argument("--save-headers", action="store_true", help="Save response headers for every displayed hit to .headers files (requires --save-bodies DIR)")
     parser.add_argument("--sort", action="store_true", help="Sort hits by path in -o/--json/--jsonl/--csv output instead of completion order (per target)")
     parser.add_argument("--fail-on", help="Exit non-zero when a hit matches these status codes (e.g. 200 or 200,403; ranges like 500-599), so CI pipelines can gate on findings")
     parser.add_argument("--checkpoint", metavar="FILE", help="Write resume checkpoints during the scan (single-target runs)")
@@ -225,6 +227,8 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("--delay must be >= 0")
         if args.append and not args.output:
             raise ValueError("--append requires -o/--output")
+        if args.save_headers and not args.save_bodies:
+            raise ValueError("--save-headers requires --save-bodies DIR")
         rate_limit = parse_rate_limit(args.rate_limit)
         recurse_depth = parse_recurse_depth(args.recurse)
         retry_on = tuple(parse_status_codes(args.retry_on)) or (429,)
@@ -494,6 +498,15 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         if not args.quiet:
             console.print(f"[dim]Saved {saved} body snippet(s) to {args.save_bodies}[/dim]")
+        if args.save_headers:
+            # Headers land next to their bodies, in the same directory.
+            try:
+                saved_headers = save_headers(hits, args.save_bodies)
+            except OSError as exc:
+                log.error(f"[bold red]✗[/bold red] Could not save headers: {exc}")
+                return 2
+            if not args.quiet:
+                console.print(f"[dim]Saved {saved_headers} header file(s) to {args.save_bodies}[/dim]")
 
     if not args.quiet:
         total_hits = sum(summary.hits for summary in summaries)

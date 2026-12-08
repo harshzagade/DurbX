@@ -86,6 +86,11 @@ class ScanResult:
     # This is the same window the hash/title/grep checks read, so
     # --save-bodies writes it out without a second fetch.
     body_snippet: str | None = None
+    # The response's headers as a plain dict (None when the request
+    # failed before a response arrived). Repeated header names collapse
+    # to one value (the last one wins); carried so --save-headers can
+    # write them out without a second fetch.
+    headers: dict[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -151,6 +156,10 @@ class FetchOutcome:
     # The first 8 KB of a 200 body, decoded as text (None when the body
     # was never read). Carried onto ScanResult for --save-bodies.
     body_snippet: str | None = None
+    # The response's headers as a plain dict (None when the request
+    # failed before a response arrived). Repeated header names collapse
+    # to one value (the last one wins).
+    headers: dict[str, str] | None = None
 
 
 def hash_body_snippet(snippet: str) -> str | None:
@@ -1004,7 +1013,11 @@ async def fetch_with_retry(
     header is captured as ``redirect_target`` so hit output can show
     where the redirect points instead of repeating the requested URL.
     The ``Server`` / ``X-Powered-By`` response headers are captured too,
-    for the tech-header summary (counted only for displayed hits).
+    for the tech-header summary (counted only for displayed hits). The
+    full response headers are also copied to a plain dict for
+    ``--save-headers``, regardless of status or whether its body was
+    read; repeated header names collapse to one value during this
+    conversion.
     """
     retries = max(0, max_retries)
     attempt = 0
@@ -1061,6 +1074,7 @@ async def fetch_with_retry(
                     page_title=page_title,
                     grep_match=grep_match,
                     body_snippet=body_snippet,
+                    headers=dict(response.headers),
                 )
             delay = retry_delay(
                 attempt,
@@ -1560,6 +1574,7 @@ async def enumerate_directories(
                 grep_match=outcome.grep_match,
                 grep_pattern=grep_pattern.pattern if outcome.grep_match else None,
                 body_snippet=outcome.body_snippet,
+                headers=outcome.headers,
             )
             seen_server = outcome.server
             seen_powered_by = outcome.powered_by
