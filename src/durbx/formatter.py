@@ -116,21 +116,24 @@ def format_result(result: ScanResult, *, color: bool = True) -> str:
     way ``-q`` does. The plain line is identical to
     :func:`plain_result_line`, which the ``-o`` output already uses.
     """
-    status = str(result.status_code) if result.status_code is not None else "-"
-    size = f"{result.size}B"
-    line = f"{result.path:<20} {status:<5} {size:<10}{_retry_note(result)}{_listing_note(result)}{_duplicate_note(result)}{_title_note(result)}{_grep_note(result)}"
-    line += _url_suffix(result)
+    line = plain_result_line(result)
     if not color:
         return line
     return _color_for_status(result.status_code) + line + Style.RESET_ALL
 
 
 def plain_result_line(result: ScanResult) -> str:
-    """Single-line hit without ANSI colors, for output files and piping."""
+    """Single-line hit without ANSI colors, for output files and piping.
+
+    Failed requests use a dash instead of an HTTP status code and
+    include their error reason. HTTP responses render as before.
+    """
     status = str(result.status_code) if result.status_code is not None else "-"
     size = f"{result.size}B"
     line = f"{result.path:<20} {status:<5} {size:<10}{_retry_note(result)}{_listing_note(result)}{_duplicate_note(result)}{_title_note(result)}{_grep_note(result)}"
     line += _url_suffix(result)
+    if result.status_code is None and result.reason:
+        line += f" ({result.reason})"
     return line
 
 

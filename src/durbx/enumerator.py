@@ -93,6 +93,11 @@ class ScanSummary:
     total: int
     completed: int
     hits: int
+    # Requests that failed before a response arrived (connection errors
+    # and timeouts), so they never produced an HTTP status. Tracked
+    # separately from hits: they never enter status counts, the
+    # technology-header summary, or the body-hash dedupe.
+    errors: int = 0
     wildcard_filtered: int = 0
     fingerprint: WildcardFingerprint | None = None
     directory_listings: int = 0
@@ -1388,6 +1393,7 @@ async def enumerate_directories(
     recurse_depth: int = 0,
     base_path: str = "",
     max_backoff: float = MAX_RETRY_AFTER_SECONDS,
+    show_errors: bool = False,
 ) -> ScanSummary:
     # ``base_path`` only steers the wildcard probe (it must describe the
     # scanned namespace): callers prefix the entries themselves with
@@ -1423,6 +1429,7 @@ async def enumerate_directories(
     total = len(entries) + len(resume_completed or [])
     completed = 0
     hits = 0
+    errors = 0
     wildcard_filtered = 0
     directory_listings = 0
     status_counts: dict[int, int] = {}
@@ -1499,7 +1506,7 @@ async def enumerate_directories(
     rotator = UserAgentRotator() if (random_agent and not explicit_agent) else None
 
     async def scan(session: aiohttp.ClientSession, entry: str) -> ScanResult:
-        nonlocal completed, hits, wildcard_filtered, directory_listings, duplicate_bodies_collapsed
+        nonlocal completed, hits, errors, wildcard_filtered, directory_listings, duplicate_bodies_collapsed
         encoded_entry = quote(entry, safe="/")
         target_url = f"{base_url}/{encoded_entry}"
         request_headers = (
@@ -1570,6 +1577,17 @@ async def enumerate_directories(
                 # random nonexistent path. Hidden, but counted separately so
                 # the user can see the filter did something.
                 wildcard_filtered += 1
+            elif show_errors and result.status_code is None:
+                # Failed requests have no HTTP status. Report them through
+                # the same callback as hits, but keep their counts separate
+                # from HTTP hits, body dedupe and technology headers.
+                errors += 1
+                if show_progress:
+                    print("\r" + " " * 100 + "\r", end="")
+                if on_result is not None:
+                    on_result(result)
+                else:
+                    print(f"{result.path} - {result.reason}")
             elif should_show_result(result, status_filter=status_filter, exclude_filter=exclude_filter, all_codes=all_codes, filter_lengths=filter_lengths, match_lengths=match_lengths, min_size=min_size, max_size=max_size):
                 # Tech headers are tallied for every hit that passes the
                 # display filters — collapsed duplicates included, since
@@ -1748,6 +1766,7 @@ async def enumerate_directories(
         total=total,
         completed=completed + len(resume_completed or []),
         hits=hits,
+        errors=errors,
         wildcard_filtered=wildcard_filtered,
         fingerprint=fingerprint,
         directory_listings=directory_listings,

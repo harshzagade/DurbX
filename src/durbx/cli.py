@@ -104,6 +104,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--jsonl", metavar="FILE", help="Save a JSON Lines report (one JSON object per hit) to a file")
     parser.add_argument("--csv", metavar="FILE", help="Save a CSV report (one row per hit) to a file")
     parser.add_argument("--save-bodies", metavar="DIR", help="Save the first 8 KB of each hit's body to files under this directory (mirrored by path, for offline review)")
+    parser.add_argument("--show-errors", action="store_true", help="Show failed requests (timeouts, connection errors) with their error detail, counted separately from hits")
     parser.add_argument("--sort", action="store_true", help="Sort hits by path in -o/--json/--jsonl/--csv output instead of completion order (per target)")
     parser.add_argument("--fail-on", help="Exit non-zero when a hit matches these status codes (e.g. 200 or 200,403; ranges like 500-599), so CI pipelines can gate on findings")
     parser.add_argument("--checkpoint", metavar="FILE", help="Write resume checkpoints during the scan (single-target runs)")
@@ -371,6 +372,7 @@ def main(argv: list[str] | None = None) -> int:
                         recurse_depth=recurse_depth,
                         base_path=base_path,
                         max_backoff=max_backoff,
+                        show_errors=args.show_errors,
                     )
                 )
             )
@@ -497,6 +499,7 @@ def main(argv: list[str] | None = None) -> int:
         total_hits = sum(summary.hits for summary in summaries)
         total_filtered = sum(summary.wildcard_filtered for summary in summaries)
         total_listings = sum(summary.directory_listings for summary in summaries)
+        total_errors = sum(summary.errors for summary in summaries)
         total_completed = sum(summary.completed for summary in summaries)
         total_scanned = sum(summary.total for summary in summaries)
         filtered_note = (
@@ -529,10 +532,15 @@ def main(argv: list[str] | None = None) -> int:
             if total_recursed
             else ""
         )
+        error_note = (
+            f" ({total_errors} request error(s))"
+            if total_errors
+            else ""
+        )
         if len(base_urls) > 1:
-            console.print(f"\n[dim]Finished in {duration:.2f}s. Total hits across {len(base_urls)} targets: {total_hits}{filtered_note}{listing_note}{status_note}{duplicate_note}{recurse_note}[/dim]")
+            console.print(f"\n[dim]Finished in {duration:.2f}s. Total hits across {len(base_urls)} targets: {total_hits}{filtered_note}{listing_note}{status_note}{duplicate_note}{recurse_note}{error_note}[/dim]")
         else:
-            console.print(f"\n[dim]Finished in {duration:.2f}s. Total hits: {total_hits}{filtered_note}{listing_note}{status_note}{duplicate_note}{recurse_note}[/dim]")
+            console.print(f"\n[dim]Finished in {duration:.2f}s. Total hits: {total_hits}{filtered_note}{listing_note}{status_note}{duplicate_note}{recurse_note}{error_note}[/dim]")
         latency_summary = render_latency_summary(hits)
         if latency_summary:
             console.print(f"[dim]Latency: {latency_summary}[/dim]")

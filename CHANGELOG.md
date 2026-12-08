@@ -6,6 +6,7 @@ All notable changes to DurbX are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `--show-errors`: display failed requests (connection errors and timeouts) instead of silently dropping them, using the existing `ScanResult.reason` to carry the error detail and a `-` status code in terminal and plain-text output. The flag is threaded through `enumerate_directories()` in `enumerator.py`, where failed requests are reported through the existing `on_result` callback and counted separately in `ScanSummary.errors`, without entering HTTP hit counts, status breakdowns, duplicate-body counts or technology headers. `format_result()` / `plain_result_line()` in `formatter.py` include the error reason without changing normal hit output; failed rows also reach `-o`, `--json`, `--jsonl` and `--csv` through the existing output pipeline. `cli.py` adds a request-error count to the final summary when non-zero. Errors never match `--fail-on` and cannot trigger wildcard filtering or directory recursion. Off by default, preserving existing scan behaviour. 12 new unit tests.
 - `--save-bodies DIR`: save the first 8 KB of each displayed hit's body to a
   file mirrored by its path under DIR (e.g. `/admin/login.php` ->
   `DIR/admin/login.php`, a trailing-slash path -> `index.html` inside it),
