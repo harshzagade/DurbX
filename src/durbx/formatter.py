@@ -108,26 +108,48 @@ def _url_suffix(result: ScanResult) -> str:
     return ""
 
 
-def format_result(result: ScanResult, *, color: bool = True) -> str:
+def format_title_line(result: ScanResult) -> str:
+    """Compact one-line hit: path, status, and page title only.
+
+    ``--only-titles`` triage mode drops the size, the suffix notes, and
+    the URL, so a big scan reads as one short line per page. A hit
+    without a title renders as path + status only (trailing spaces
+    stripped, so the line never dangles); a failed request still shows
+    its error reason, since a bare ``-`` says nothing.
+    """
+    status = str(result.status_code) if result.status_code is not None else "-"
+    title = result.page_title or ""
+    line = f"{result.path:<20} {status:<5} {title}"
+    if result.status_code is None and result.reason:
+        line += f" ({result.reason})"
+    return line.rstrip()
+
+
+def format_result(result: ScanResult, *, color: bool = True, only_titles: bool = False) -> str:
     """One color-coded hit line for the terminal.
 
     ``color=False`` (``--no-color``) returns the same text with no ANSI
     escapes, so piped logs stay clean without suppressing the hit the
     way ``-q`` does. The plain line is identical to
     :func:`plain_result_line`, which the ``-o`` output already uses.
+    ``only_titles=True`` (``--only-titles``) renders the compact
+    title-only line instead.
     """
-    line = plain_result_line(result)
+    line = plain_result_line(result, only_titles=only_titles)
     if not color:
         return line
     return _color_for_status(result.status_code) + line + Style.RESET_ALL
 
 
-def plain_result_line(result: ScanResult) -> str:
+def plain_result_line(result: ScanResult, *, only_titles: bool = False) -> str:
     """Single-line hit without ANSI colors, for output files and piping.
 
     Failed requests use a dash instead of an HTTP status code and
     include their error reason. HTTP responses render as before.
+    ``only_titles=True`` renders the compact title-only line instead.
     """
+    if only_titles:
+        return format_title_line(result)
     status = str(result.status_code) if result.status_code is not None else "-"
     size = f"{result.size}B"
     line = f"{result.path:<20} {status:<5} {size:<10}{_retry_note(result)}{_listing_note(result)}{_duplicate_note(result)}{_title_note(result)}{_grep_note(result)}"
@@ -137,9 +159,15 @@ def plain_result_line(result: ScanResult) -> str:
     return line
 
 
-def render_plain_results(results: list[ScanResult]) -> str:
-    """Plain (uncolored) multi-line rendering of a hit list."""
-    return "\n".join(plain_result_line(result) for result in results)
+def render_plain_results(results: list[ScanResult], *, only_titles: bool = False) -> str:
+    """Plain (uncolored) multi-line rendering of a hit list.
+
+    ``only_titles=True`` renders each hit as its compact title-only
+    line instead of the full hit line.
+    """
+    return "\n".join(
+        plain_result_line(result, only_titles=only_titles) for result in results
+    )
 
 
 def format_status_breakdown(status_counts: dict[int, int] | None) -> str:

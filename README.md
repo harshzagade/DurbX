@@ -66,6 +66,7 @@ Real terminal captures from an actual run (local test server — no real target 
 - **Duplicate-body dedupe** — 200 responses whose first 8 KB hash identically (SHA-256) collapse into one representative row with an `(xN identical bodies)` count, for template-duplicate pages the wildcard filter cannot catch (same size is not required, same first-8KB hash is); the collapsed count is tallied in the final summary and `--json` stats, and each hit carries its `duplicate_count` (HEAD scans never dedupe, since HEAD responses carry no body)
 - **CI gate** — `--fail-on CODES` exits 1 when a displayed hit matches the given status codes (e.g. `--fail-on 200`, lists and ranges like `500-599` accepted, bad codes fail fast with exit 2), so pipelines can fail a build on findings; every output (`-o`/`--json`/`--jsonl`/`--csv`) is still written before the exit code is returned, and the gate fires in quiet mode too (the code, not the message, is the signal)
 - **Page-title capture** — 200 responses carry their `<title>` (extracted from the same first-8KB body read that feeds listing detection and the body hash, so no second fetch is needed); shown as `(title: ...)` in terminal and `-o` output (long titles cut to 60 chars) and carried as `page_title` in `--json`/`--jsonl`/`--csv` output, so interesting pages stand out without a second fetch (HEAD scans never capture titles, since HEAD responses carry no body)
+- **Compact title-only output** — `--only-titles` prints only the path, status, and page title per hit (no size, notes, or URL), so a big scan triages as one short line per page in terminal and `-o` output; `--json`/`--jsonl`/`--csv` are unchanged
 - **Tech-header summary** — `Server` and `X-Powered-By` values seen across displayed hits are counted and reported in the final summary (`Tech headers: Server: nginx/1.18 (2), Apache (1); X-Powered-By: PHP/8.1 (1)`), and carried as `stats.tech_headers` in `--json` reports, so the target's stack is visible at a glance
 - **Resume support** — `--checkpoint cp.json` writes progress checkpoints during a scan (temp-file + rename, so a kill never corrupts it); `--resume cp.json` continues an interrupted scan exactly where it stopped, skipping already-scanned entries. Single-target only; the checkpoint refuses mismatched targets/wordlists and already-finished scans. Ctrl-C now writes the checkpoint before exiting (exit 130) instead of leaving progress since the last periodic write behind, and the CLI prints the `--resume` command to pick the scan back up
 
@@ -145,6 +146,9 @@ durbx -u https://example.com -w wordlist.txt -q
 
 # No colors, but banner and summary still print (clean piped logs)
 durbx -u https://example.com -w wordlist.txt --no-color
+
+# Compact triage: only path, status, and page title per hit
+durbx -u https://example.com -w wordlist.txt --only-titles
 
 # Save discovered hits to a file (plain text, no color codes)
 durbx -u https://example.com -w wordlist.txt -o hits.txt
@@ -272,6 +276,7 @@ OUTPUT & LOGGING
   --save-bodies           Save the first 8 KB of each hit's body to files under DIR (mirrored by path)
   --show-errors           Show failed requests with their error detail (counted separately from hits)
   --save-headers          Save response headers for every displayed hit to .headers files (requires --save-bodies DIR)
+  --only-titles           Print only path, status, and page title per hit (compact one-line mode for quick triage)
   --sort                  Sort hits by path in -o/--json/--jsonl/--csv output (per target)
   --fail-on               Exit non-zero when a hit matches these codes (e.g. 200; ranges like 500-599; for CI gates)
   --checkpoint            Write resume checkpoints during the scan (single-target)

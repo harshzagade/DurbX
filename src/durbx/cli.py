@@ -107,6 +107,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--save-bodies", metavar="DIR", help="Save the first 8 KB of each hit's body to files under this directory (mirrored by path, for offline review)")
     parser.add_argument("--show-errors", action="store_true", help="Show failed requests (timeouts, connection errors) with their error detail, counted separately from hits")
     parser.add_argument("--save-headers", action="store_true", help="Save response headers for every displayed hit to .headers files (requires --save-bodies DIR)")
+    parser.add_argument("--only-titles", action="store_true", help="Print only the path, status, and page title per hit (compact one-line mode for quick triage)")
     parser.add_argument("--sort", action="store_true", help="Sort hits by path in -o/--json/--jsonl/--csv output instead of completion order (per target)")
     parser.add_argument("--fail-on", help="Exit non-zero when a hit matches these status codes (e.g. 200 or 200,403; ranges like 500-599), so CI pipelines can gate on findings")
     parser.add_argument("--checkpoint", metavar="FILE", help="Write resume checkpoints during the scan (single-target runs)")
@@ -334,7 +335,7 @@ def main(argv: list[str] | None = None) -> int:
 
     def record_hit(result) -> None:
         hits.append(result)
-        console.print(format_result(result, color=not args.no_color), highlight=False)
+        console.print(format_result(result, color=not args.no_color, only_titles=args.only_titles), highlight=False)
 
     try:
         for index, base_url in enumerate(base_urls, start=1):
@@ -443,7 +444,7 @@ def main(argv: list[str] | None = None) -> int:
                     if len(base_urls) > 1:
                         handle.write(f"# Target: {base_url}\n")
                     if target_hits:
-                        handle.write(render_plain_results(target_hits))
+                        handle.write(render_plain_results(target_hits, only_titles=args.only_titles))
                         handle.write("\n")
                     if len(base_urls) > 1:
                         handle.write("\n")
