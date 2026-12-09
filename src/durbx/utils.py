@@ -88,6 +88,7 @@ def print_help():
             ("--min-size", "Hide responses smaller than N bytes [dim](e.g. 100)[/dim]"),
             ("--max-size", "Hide responses larger than N bytes [dim](e.g. 100000)[/dim]"),
             ("--grep", "Tag hits whose first 8 KB of body matches a regex [dim](e.g. password|secret; tags only, never filters)[/dim]"),
+            ("--content-type", "Show only hits whose Content-Type matches this regex [dim](e.g. application/json; case-insensitive)[/dim]"),
             ("--exclude-path", "Skip wordlist entries matching a regex [dim](repeatable; before -x expansion)[/dim]"),
             ("--include-path", "Scan only wordlist entries matching a regex [dim](repeatable; allowlist counterpart to --exclude-path; before -x expansion)[/dim]"),
             ("--base-path", "Prepend a path prefix to every entry [dim](e.g. /api/v1; after --include-path/--exclude-path, before -x expansion)[/dim]"),

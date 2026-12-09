@@ -24,6 +24,7 @@ from .enumerator import (
     load_wordlist,
     normalize_target,
     parse_base_path,
+    parse_content_type_pattern,
     parse_exclude_paths,
     parse_extensions,
     parse_filter_lengths,
@@ -92,6 +93,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-size", help="Hide responses smaller than N bytes (e.g. 100)")
     parser.add_argument("--max-size", help="Hide responses larger than N bytes (e.g. 100000)")
     parser.add_argument("--grep", metavar="PATTERN", help="Tag hits whose first 8 KB of body matches this regex (e.g. 'password|secret')")
+    parser.add_argument("--content-type", metavar="PATTERN", help="Show only hits whose Content-Type header matches this regex (e.g. application/json; case-insensitive)")
     parser.add_argument("--exclude-path", action="append", default=None, help="Skip wordlist entries matching this regex (repeatable; matched before -x expansion, e.g. ^assets/)")
     parser.add_argument("--include-path", action="append", default=None, help="Scan only wordlist entries matching this regex (repeatable; allowlist counterpart to --exclude-path, matched before -x expansion, e.g. ^api/)")
     parser.add_argument("--base-path", help="Prepend a path prefix to every entry (e.g. --base-path /api/v1 scans admin as /api/v1/admin; applied after --include-path/--exclude-path, before -x expansion)")
@@ -223,6 +225,7 @@ def main(argv: list[str] | None = None) -> int:
         min_size = parse_min_size(args.min_size)
         max_size = parse_max_size(args.max_size)
         grep_pattern = parse_grep_pattern(args.grep)
+        content_type_pattern = parse_content_type_pattern(args.content_type)
         extensions = parse_extensions(args.extensions)
         if args.delay < 0:
             raise ValueError("--delay must be >= 0")
@@ -378,6 +381,7 @@ def main(argv: list[str] | None = None) -> int:
                         base_path=base_path,
                         max_backoff=max_backoff,
                         show_errors=args.show_errors,
+                        content_type_pattern=content_type_pattern,
                     )
                 )
             )

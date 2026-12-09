@@ -56,6 +56,7 @@ def test_render_json_report_structure() -> None:
         "page_title": None,
         "grep_match": False,
         "grep_pattern": None,
+        "content_type": None,
         "latency_ms": None,
     }
 

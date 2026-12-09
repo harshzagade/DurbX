@@ -91,6 +91,10 @@ class ScanResult:
     # to one value (the last one wins); carried so --save-headers can
     # write them out without a second fetch.
     headers: dict[str, str] | None = None
+    # The response's Content-Type header (None when the request failed
+    # or the response carried none); carried so --content-type can
+    # filter hits by media type without a second fetch.
+    content_type: str | None = None
 
 
 @dataclass(frozen=True)
@@ -160,6 +164,9 @@ class FetchOutcome:
     # failed before a response arrived). Repeated header names collapse
     # to one value (the last one wins).
     headers: dict[str, str] | None = None
+    # The response's Content-Type header (None when the response
+    # carried none); carried onto ScanResult for --content-type.
+    content_type: str | None = None
 
 
 def hash_body_snippet(snippet: str) -> str | None:
@@ -428,6 +435,26 @@ def parse_grep_pattern(raw_value: str | None) -> re.Pattern[str] | None:
         return re.compile(raw_value)
     except re.error as exc:
         raise ValueError(f"Invalid grep pattern: {raw_value} ({exc})") from exc
+
+
+def parse_content_type_pattern(raw_value: str | None) -> re.Pattern[str] | None:
+    """Compile the regex for ``--content-type``.
+
+    Returns ``None`` when the flag was not given. Raises ``ValueError``
+    for an invalid regex — a bad pattern can never match, so it fails
+    fast (exit 2) instead of silently hiding every hit for a whole
+    scan. Matching is case-insensitive, since media types are
+    case-insensitive (``application/json`` matches
+    ``Application/JSON; charset=utf-8``).
+    """
+    if not raw_value:
+        return None
+    try:
+        return re.compile(raw_value, re.IGNORECASE)
+    except re.error as exc:
+        raise ValueError(
+            f"Invalid content-type pattern: {raw_value} ({exc})"
+        ) from exc
 
 
 def parse_min_size(raw_value: str | None) -> int | None:
@@ -1014,6 +1041,8 @@ async def fetch_with_retry(
     where the redirect points instead of repeating the requested URL.
     The ``Server`` / ``X-Powered-By`` response headers are captured too,
     for the tech-header summary (counted only for displayed hits). The
+    ``Content-Type`` header is captured as well, so ``--content-type``
+    can filter hits by media type. The
     full response headers are also copied to a plain dict for
     ``--save-headers``, regardless of status or whether its body was
     read; repeated header names collapse to one value during this
@@ -1075,6 +1104,7 @@ async def fetch_with_retry(
                     grep_match=grep_match,
                     body_snippet=body_snippet,
                     headers=dict(response.headers),
+                    content_type=response.headers.get("Content-Type") or None,
                 )
             delay = retry_delay(
                 attempt,
@@ -1331,6 +1361,7 @@ def should_show_result(
     match_lengths: list[int] | None = None,
     min_size: int | None = None,
     max_size: int | None = None,
+    content_type_pattern: re.Pattern[str] | None = None,
 ) -> bool:
     status_filter = status_filter or []
     exclude_filter = exclude_filter or []
@@ -1365,6 +1396,15 @@ def should_show_result(
     # boundary is inclusive, so a body of exactly N bytes still shows.
     if max_size is not None and result.size > max_size:
         return False
+    # --content-type: show only hits whose Content-Type header matches
+    # the pattern, so API surface (e.g. application/json) can be zeroed
+    # in on. Same placement and AND semantics as the size filters; a
+    # hit with no Content-Type header never matches.
+    if content_type_pattern is not None:
+        if not result.content_type or not content_type_pattern.search(
+            result.content_type
+        ):
+            return False
     # If all_codes flag is set, show everything except 404
     if all_codes:
         return result.status_code != 404
@@ -1408,6 +1448,7 @@ async def enumerate_directories(
     base_path: str = "",
     max_backoff: float = MAX_RETRY_AFTER_SECONDS,
     show_errors: bool = False,
+    content_type_pattern: re.Pattern[str] | None = None,
 ) -> ScanSummary:
     # ``base_path`` only steers the wildcard probe (it must describe the
     # scanned namespace): callers prefix the entries themselves with
@@ -1575,6 +1616,7 @@ async def enumerate_directories(
                 grep_pattern=grep_pattern.pattern if outcome.grep_match else None,
                 body_snippet=outcome.body_snippet,
                 headers=outcome.headers,
+                content_type=outcome.content_type,
             )
             seen_server = outcome.server
             seen_powered_by = outcome.powered_by
@@ -1603,7 +1645,7 @@ async def enumerate_directories(
                     on_result(result)
                 else:
                     print(f"{result.path} - {result.reason}")
-            elif should_show_result(result, status_filter=status_filter, exclude_filter=exclude_filter, all_codes=all_codes, filter_lengths=filter_lengths, match_lengths=match_lengths, min_size=min_size, max_size=max_size):
+            elif should_show_result(result, status_filter=status_filter, exclude_filter=exclude_filter, all_codes=all_codes, filter_lengths=filter_lengths, match_lengths=match_lengths, min_size=min_size, max_size=max_size, content_type_pattern=content_type_pattern):
                 # Tech headers are tallied for every hit that passes the
                 # display filters — collapsed duplicates included, since
                 # the header was still seen on a hit (its representative

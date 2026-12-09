@@ -48,6 +48,7 @@ Real terminal captures from an actual run (local test server — no real target 
 - **Minimum body size** — `--min-size N` hides responses smaller than N bytes, the small-response counterpart to `--filter-length`/`--match-length` for cutting empty-page noise; combines (AND) with the other size filters
 - **Maximum body size** — `--max-size N` hides responses larger than N bytes, the large-response counterpart to `--min-size` for cutting big-file noise (e.g. huge JS bundles); combines (AND) with the other size filters
 - **Body grep** — `--grep PATTERN` searches the first 8 KB of each hit's body (already read for listing/hash checks) for a regex and tags matching hits as `(grep: <pattern>)` in terminal, `-o`, and `--json`/`--jsonl`/`--csv` output, so interesting strings surface without a second fetch; tagging only, never a filter
+- **Content-Type filtering** — `--content-type PATTERN` shows only hits whose `Content-Type` response header matches a regex (e.g. `application/json`, case-insensitive), for zeroing in on API surface; the matched media type is carried as `content_type` in `--json`/`--jsonl`/`--csv` output, and hits with no `Content-Type` header never match
 - **Body saving** — `--save-bodies DIR` saves the first 8 KB of each displayed hit's body to a file mirrored by its path under DIR (e.g. `/admin/login.php` → `DIR/admin/login.php`, a trailing-slash path → `index.html` inside it), for offline review after the scan; bodies are the same decoded 8 KB window used for the hash/title/grep checks, so non-text content may differ slightly from the raw bytes; duplicate-body rows are never saved separately, since the enumerator only reports the representative row, so each distinct body is written once
 - **Request error reporting** — `--show-errors` displays failed requests (connection errors and timeouts) with a `-` status code and their error detail, including them in terminal output and saved `-o`/`--json`/`--jsonl`/`--csv` reports; failed requests are counted separately in the final summary and never contribute to HTTP hit counts, status breakdowns, technology headers, or `--fail-on` matches
 - **Response header saving** — `--save-headers` requires `--save-bodies DIR` and saves response headers alongside the mirrored body files as `<body file>.headers` (e.g. `/admin/login.php` → `DIR/admin/login.php.headers`; a trailing-slash path → `index.html.headers` inside it); headers are saved for every displayed hit, not only 200s, so redirects and other responses without saved bodies still produce header files; no additional requests are needed, and repeated header names are collapsed to a single value
@@ -149,6 +150,9 @@ durbx -u https://example.com -w wordlist.txt --no-color
 
 # Compact triage: only path, status, and page title per hit
 durbx -u https://example.com -w wordlist.txt --only-titles
+
+# Show only JSON responses (API surface)
+durbx -u https://example.com -w wordlist.txt --content-type "application/json"
 
 # Save discovered hits to a file (plain text, no color codes)
 durbx -u https://example.com -w wordlist.txt -o hits.txt
@@ -255,6 +259,7 @@ FILTERS
   --min-size              Hide responses smaller than N bytes (e.g. 100)
   --max-size              Hide responses larger than N bytes (e.g. 100000)
   --grep                  Tag hits whose first 8 KB of body matches a regex (e.g. password|secret)
+  --content-type          Show only hits whose Content-Type matches this regex (e.g. application/json; case-insensitive)
   --exclude-path          Skip wordlist entries matching a regex (repeatable; before -x expansion)
   --include-path          Scan only wordlist entries matching a regex (repeatable; before -x expansion)
   --base-path             Prepend a path prefix to every entry (e.g. /api/v1; after --include-path/--exclude-path, before -x expansion)

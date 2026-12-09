@@ -404,6 +404,7 @@ def _hit_to_dict(target: str, hit: ScanResult) -> dict:
         "page_title": hit.page_title,
         "grep_match": hit.grep_match,
         "grep_pattern": hit.grep_pattern,
+        "content_type": hit.content_type,
         "latency_ms": (
             round(hit.latency_ms, 2) if hit.latency_ms is not None else None
         ),
@@ -498,6 +499,7 @@ CSV_FIELDNAMES = (
     "page_title",
     "grep_match",
     "grep_pattern",
+    "content_type",
     "latency_ms",
 )
 
@@ -540,6 +542,7 @@ def render_csv_report(
                     "page_title": hit.page_title or "",
                     "grep_match": "true" if hit.grep_match else "false",
                     "grep_pattern": hit.grep_pattern or "",
+                    "content_type": hit.content_type or "",
                     "latency_ms": (
                         round(hit.latency_ms, 2)
                         if hit.latency_ms is not None
@@ -550,14 +553,14 @@ def render_csv_report(
     return buffer.getvalue()
 
 
-def render_results(results: list[ScanResult], status_filter: list[int] | None = None, exclude_filter: list[int] | None = None, filter_lengths: list[int] | None = None, match_lengths: list[int] | None = None, min_size: int | None = None, max_size: int | None = None, *, color: bool = True) -> str:
+def render_results(results: list[ScanResult], status_filter: list[int] | None = None, exclude_filter: list[int] | None = None, filter_lengths: list[int] | None = None, match_lengths: list[int] | None = None, min_size: int | None = None, max_size: int | None = None, content_type_pattern: re.Pattern[str] | None = None, *, color: bool = True) -> str:
     status_filter = status_filter or []
     exclude_filter = exclude_filter or []
     filter_lengths = filter_lengths or []
     match_lengths = match_lengths or []
     visible = []
     for result in results:
-        if not should_show_result(result, status_filter=status_filter, exclude_filter=exclude_filter, filter_lengths=filter_lengths, match_lengths=match_lengths, min_size=min_size, max_size=max_size):
+        if not should_show_result(result, status_filter=status_filter, exclude_filter=exclude_filter, filter_lengths=filter_lengths, match_lengths=match_lengths, min_size=min_size, max_size=max_size, content_type_pattern=content_type_pattern):
             continue
         visible.append(result)
 

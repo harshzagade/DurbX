@@ -63,6 +63,7 @@ def test_render_jsonl_report_one_object_per_hit() -> None:
         "page_title": None,
         "grep_match": False,
         "grep_pattern": None,
+        "content_type": None,
         "latency_ms": 12.35,
     }
     assert rows[1]["status_code"] == 301
